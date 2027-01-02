@@ -15,29 +15,28 @@ type, no `init()`, no second time source — read from exactly one compile-time 
 
 ## Build and verify (mandatory after changes)
 
-The SV package (`simlog_sv`) is opt-in with `--with-sv=y` (default off) and uses the `sv-devel`
-xmake addon (rules and target options), installed from an xmake-sv checkout with
+The SVDPI backend always builds and installs the SV package (`simlog_sv`) and requires the
+`sv-devel` xmake addon (rules and target options), installed from an xmake-sv checkout with
 `xmake addon --install /path/to/xmake-sv`. Installing the package must not require a simulator:
-`--with-sv=y` does not set a simulator, so users can use any simulator supported by the addon.
+the SVDPI branch selects no simulator, so users can use any simulator supported by the addon. The
+SystemC backend is pure C++ and does not load the addon.
 Development-only targets are isolated behind `--examples=y` and `--tests=y` (both default off):
 `examples/xmake.lua` defines the `example` target and `tests/xmake.lua` defines test benches. The
 root script includes each script only when the corresponding option is enabled; package
 configuration/install therefore never loads example/test targets or their test-only dependencies.
-The SVDPI example and tests additionally require `--with-sv=y` and select `set_simulator("vcs")`
-inside `examples/xmake.lua` / `tests/xmake.lua`, so VCS is only required for this repository's
-SVDPI example/tests. With the default `--with-sv=n`, neither the addon nor VCS is needed: `xmake`
-builds `libsimlog.so` and `xmake install` installs only the header and library.
+The SVDPI example and tests select `set_simulator("vcs")` inside `examples/xmake.lua` /
+`tests/xmake.lua`, so VCS is only required for this repository's SVDPI example/tests.
 
 Run the whole suite — the backend is a compile-time choice, so that means *both* configurations:
 
 ```bash
-xmake f --backend=svdpi -y          # default backend, library only (no addon/VCS/tests)
+xmake f --backend=svdpi -y          # default backend (needs sv-devel addon, no simulator)
 xmake                               # libsimlog.so (the `simlog` target: include/ + src/)
+xmake install                       # + sv/simlog_pkg.sv and sv-devel metadata
 
-xmake f --backend=svdpi --with-sv=y -y            # + SV package (sv-devel addon, no simulator/VCS)
-xmake f --backend=svdpi --with-sv=y --examples=y -y # + SVDPI example (needs VCS)
+xmake f --backend=svdpi --examples=y -y # + SVDPI example (needs VCS)
 xmake run example                   # addon builds examples/svdpi/tb.sv + sv/simlog_pkg.sv in VCS and runs it
-xmake f --backend=svdpi --with-sv=y --tests=y -y  # + SVDPI suite (needs VCS)
+xmake f --backend=svdpi --tests=y -y  # + SVDPI suite (needs VCS)
 xmake test                          # categories 2-4 in VCS, one process per test
 
 xmake f --backend=systemc --examples=y -y # SystemC backend + example
@@ -51,7 +50,7 @@ xmake run tests stamp               # run one SystemC scenario directly
 ```
 
 The `justfile` wraps the same backend loops (every recipe reconfigures with `xmake f` first);
-the test/example recipes pass `--tests=y` / `--examples=y` (plus `--with-sv=y` for SVDPI): `just test-sc` / `just test-sv`, `just example-sc` / `just example-sv`,
+the test/example recipes pass `--tests=y` / `--examples=y`: `just test-sc` / `just test-sv`, `just example-sc` / `just example-sv`,
 `just sc-all` = `test-sc` + `example-sc`, `just sv-all` = `test-sv` + `example-sv`, and the default
 `just` runs both backends (`sc-all` + `sv-all`).
 Keep the recipes, `README.md`, `README_zh.md` and this section in sync when changing the justfile.
@@ -122,14 +121,14 @@ examples/xmake.lua       development-only `example` target, included by root xma
                           with --examples=y; selects VCS for the SVDPI example
 tests/xmake.lua           development-only test targets, included by root xmake.lua only with
                           --tests=y; selects VCS for the SVDPI category tests
-xmake.lua                 package/install path only: backend + with-sv + examples + tests options
-                          (all except backend default off), sv-devel config and simlog_sv package
-                          gated by with-sv, one always-shared simlog target, and conditional
-                          `includes("examples")` / `includes("tests")`; loading development
-                          scripts separately keeps addon/simulator/test deps out of install
-                          (svdpi example/tests use the sv-devel binary rule + VCS for example and
-                          categories 2-4, one `add_tests()` per scenario; systemc: example +
-                          category 1)
+xmake.lua                 package/install path only: backend + examples + tests options (only
+                          backend is on by default); svdpi always loads sv-devel config and
+                          defines the simlog_sv install target, systemc never loads the addon;
+                          one always-shared simlog target, and conditional `includes("examples")`
+                          / `includes("tests")`; loading development scripts separately keeps
+                          simulator/test deps out of install (svdpi example/tests use the
+                          sv-devel binary rule + VCS for example and categories 2-4, one
+                          `add_tests()` per scenario; systemc: example + category 1)
 justfile                  per-backend recipe wrapper: test-sc/test-sv, example-sc/example-sv,
                           sc-all/sv-all, default `sc-all sv-all`
 ```
@@ -367,9 +366,10 @@ stylua xmake.lua examples/xmake.lua tests/xmake.lua
   `tb.unnamed$$_0`, and inside a task/function it yields the task scope. `tests/svdpi/sv/proxy.sv`
   therefore creates the levels logger with the declaration initializer and passes it into the task.
 - **Switching the backend needs a reconfigure** (`xmake f --backend=… -y`, adding
-  `--examples=y` / `--tests=y` for development targets and `--with-sv=y` for the SV package or
-  SVDPI example/tests), and the two configurations run different `xmake test` targets (SystemC
-  `tests` vs SVDPI `example` and `tb_*`), so a green run of one says nothing about the other.
+  `--examples=y` / `--tests=y` for development targets), and the two configurations run different
+  `xmake test` targets (SystemC `tests` vs SVDPI `tb_*`), so a green run of one says nothing about
+  the other. The SVDPI backend requires the sv-devel addon even for a library-only build/install;
+  the SystemC backend does not.
 - The `svdpi` package lives in the local `myrepo` xmake repository and `add_requires("svdpi")`
   must stay **top-level** — outside any `option`/`target` callback, which this xmake version
   rejects. It deliberately sits *after* the `backend` option: `get_config("backend")` guards it,

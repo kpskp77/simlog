@@ -147,30 +147,29 @@ library, SystemC backend only) come from xrepo. The public header declares a sin
 `SIMLOG_LEVEL` rules — is compiled into `libsimlog.so` from `src/simlog.cpp`, for both backends, so
 the header needs no simulator or SystemC include path.
 
-SV package support is opt-in with `--with-sv=y` (the default is `--with-sv=n`). It uses the
-`sv-devel` xmake addon from [`xmake-sv-devel`](https://github.com/kpskp77/xmake-sv-devel)
-(SystemVerilog package management and simulation), which supplies the SV rules
-(`@addon/sv-devel/...`) and target options. Installing the package does **not** select a
-simulator, so VCS is not required; consumers can use any simulator supported by the addon.
+The SVDPI backend always installs the SystemVerilog package (`sv/simlog_pkg.sv` plus its sv-devel
+metadata) next to `lib/libsimlog.so`. It uses the `sv-devel` xmake addon from
+[`xmake-sv-devel`](https://github.com/kpskp77/xmake-sv-devel) (SystemVerilog package management
+and simulation), which supplies the SV rules (`@addon/sv-devel/...`) and target options, so the
+addon is required to configure and install the SVDPI backend. Installing the package does **not**
+select a simulator, so VCS is not required; consumers can use any simulator supported by the
+addon. The SystemC backend is pure C++ and does not need the addon.
 Development-only targets are gated separately by `--examples=y` and `--tests=y` (both default
 off): `examples/xmake.lua` defines `example`, and `tests/xmake.lua` defines test benches. The root
 script includes each script only when the corresponding option is enabled, so package
 configuration/install never loads example/test targets or their test-only dependencies. The SVDPI
-example and tests additionally require `--with-sv=y` and select `set_simulator("vcs")` inside
-`examples/xmake.lua` / `tests/xmake.lua`, so VCS is only required for this repository's SVDPI
-example/tests. With the default `--with-sv=n`, neither the addon nor VCS is required: `xmake` builds
-`libsimlog.so` in both backends and `xmake install` installs the header and library (without
-`sv/simlog_pkg.sv`). Install the addon once following the
-[`xmake-sv-devel` documentation](https://github.com/kpskp77/xmake-sv-devel) before configuring
-with `--with-sv=y`.
+example and tests select `set_simulator("vcs")` inside `examples/xmake.lua` / `tests/xmake.lua`,
+so VCS is only required for this repository's SVDPI example/tests. Install the addon once
+following the [`xmake-sv-devel` documentation](https://github.com/kpskp77/xmake-sv-devel) before
+configuring the SVDPI backend (the default).
 
 ```bash
-xmake f --backend=svdpi -y             # default backend; library only, no addon/VCS/tests needed
+xmake f --backend=svdpi -y             # default backend; needs sv-devel addon, no simulator
 xmake                                  # libsimlog.so, built from include/ + src/
-xmake f --backend=svdpi --with-sv=y -y # + SV package (sv-devel addon, no simulator needed)
-xmake f --backend=svdpi --with-sv=y --examples=y -y # + SVDPI example (needs VCS)
+xmake install                          # also installs sv/simlog_pkg.sv + sv-devel metadata
+xmake f --backend=svdpi --examples=y -y # + SVDPI example (needs VCS)
 xmake run example                      # addon builds examples/svdpi/tb.sv + sv/simlog_pkg.sv in VCS and runs it
-xmake f --backend=svdpi --with-sv=y --tests=y -y # + SVDPI suite (needs VCS)
+xmake f --backend=svdpi --tests=y -y   # + SVDPI suite (needs VCS)
 xmake test                             # categories 2-4 in VCS, one process each
 xmake f --backend=systemc --examples=y -y # switch to the SystemC backend + example
 xmake                                  # libsimlog.so again — the SystemC backend compiled in this time
@@ -184,9 +183,9 @@ The `justfile` wraps those same backend loops (each recipe reconfigures with `xm
 
 ```bash
 just test-sc       # xmake f --backend=systemc --tests=y && xmake test
-just test-sv       # xmake f --backend=svdpi --with-sv=y --tests=y && xmake test
+just test-sv       # xmake f --backend=svdpi --tests=y && xmake test
 just example-sc    # xmake f --backend=systemc --examples=y && xmake run example
-just example-sv    # xmake f --backend=svdpi --with-sv=y --examples=y && xmake run example
+just example-sv    # xmake f --backend=svdpi --examples=y && xmake run example
 just sc-all        # test-sc + example-sc
 just sv-all        # test-sv + example-sv
 just               # default: both backends (sc-all + sv-all)
@@ -225,11 +224,13 @@ target("tb")
 
 ### From SystemVerilog (sv-devel addon)
 
-Built/installed with `--with-sv=y`, the package also carries `sv/simlog_pkg.sv` and the sv-devel metadata next to `lib/libsimlog.so`; no simulator is required to install it. With the
+The SVDPI package carries `sv/simlog_pkg.sv` and the sv-devel metadata next to
+`lib/libsimlog.so`; no simulator is required to install it. With the
 [`sv-devel` addon](https://github.com/kpskp77/xmake-sv-devel) installed, `add_packages("simlog")`
 on an SV target compiles the package into the simulator build and loads the shared library as a
-DPI library — no manual `-sv_lib`, include path or compile command. This is the default SVDPI
-backend (do not select `--backend=systemc`), and DPI libraries require the VCS simulator:
+DPI library — no manual `-sv_lib`, include path or compile command. The addon is also required to
+configure/install the SVDPI backend itself. This is the default SVDPI backend (do not select
+`--backend=systemc`), and DPI libraries require the VCS simulator:
 
 ```lua
 add_repositories("eda https://github.com/kpskp77/xmake-repo.git")
@@ -287,8 +288,8 @@ source; categories 3 and 4 exist because the SystemVerilog side is a separate su
 xmake f --backend=systemc --tests=y -y && xmake test    # category 1: 15 scenarios
 xmake test -v                                 # also show the output of passing tests
 xmake run tests stamp                         # run a single scenario directly
-xmake f --backend=svdpi --with-sv=y --tests=y -y && xmake test   # categories 2-4 in VCS
-xmake f --backend=svdpi --with-sv=y --examples=y -y && xmake run example  # just run the SVDPI example without assertions
+xmake f --backend=svdpi --tests=y -y && xmake test   # categories 2-4 in VCS
+xmake f --backend=svdpi --examples=y -y && xmake run example  # just run the SVDPI example without assertions
 just test-sc                                      # same as the SystemC test line
 just test-sv                                      # same as the SVDPI test line
 ```

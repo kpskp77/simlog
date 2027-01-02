@@ -33,9 +33,6 @@ if get_config("backend") == "systemc" then
     add_tests("parse-level", { runargs = "parse-level" })
   end)
 elseif get_config("backend") == "svdpi" then
-  if not get_config("with-sv") then
-    error("simlog: SVDPI tests require --with-sv=y (the simlog_sv target)")
-  end
   -- These benches are VCS-only, so selecting VCS is a test configuration
   -- detail: it is only ever reached with --tests=y and never affects package
   -- installation (which must work with any simulator).

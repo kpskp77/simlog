@@ -134,26 +134,26 @@ xrepo。公共头文件只声明一个函数 `simlog::get()`；其余实现—�
 `SIMLOG_LEVEL` 规则——在两个后端下都编译进由 `src/simlog.cpp` 构建的 `libsimlog.so`，
 因此头文件不需要任何仿真器或 SystemC 的 include 路径。
 
-SV 包支持通过 `--with-sv=y` 显式开启（默认 `--with-sv=n`），它依赖来自
-[`xmake-sv-devel`](https://github.com/kpskp77/xmake-sv-devel) 的 `sv-devel` xmake
-addon（SystemVerilog 的包管理与仿真支持），以获取 SV 规则（`@addon/sv-devel/...`）与目标选项。
+SVDPI 后端始终在 `lib/libsimlog.so` 之外安装 SystemVerilog 包（`sv/simlog_pkg.sv` 及其 sv-devel
+元数据）。它依赖来自 [`xmake-sv-devel`](https://github.com/kpskp77/xmake-sv-devel) 的
+`sv-devel` xmake addon（SystemVerilog 的包管理与仿真支持），以获取 SV 规则
+（`@addon/sv-devel/...`）与目标选项，因此配置和安装 SVDPI 后端都需要该 addon。
 安装该包时不会选择模拟器，因此不需要 VCS；使用方可以选择该 addon 支持的其他模拟器。
+SystemC 后端是纯 C++，不需要该 addon。
 开发用途的目标由 `--examples=y` 与 `--tests=y`（均默认关闭）分别控制：`examples/xmake.lua`
 定义 `example`，`tests/xmake.lua` 定义测试目标。根 `xmake.lua` 只在对应该选项开启时 include
 这些脚本，因此包配置/安装过程完全不会加载 example/测试目标及其专用依赖。SVDPI example 与测试
-还需要 `--with-sv=y`，并在 `examples/xmake.lua` / `tests/xmake.lua` 中选择
-`set_simulator("vcs")`，所以只有运行本仓库的 SVDPI example/测试时才需要 VCS。默认
-`--with-sv=n` 时既不需要该 addon 也不需要 VCS：`xmake` 可在两种后端下构建 `libsimlog.so`，
-`xmake install` 也只安装头文件与库（不含 `sv/simlog_pkg.sv`）。如需开启 SV 包支持，请先按照
+在 `examples/xmake.lua` / `tests/xmake.lua` 中选择 `set_simulator("vcs")`，所以只有运行本仓库的
+SVDPI example/测试时才需要 VCS。配置 SVDPI 后端（默认）前，请先按照
 [`xmake-sv-devel` 文档](https://github.com/kpskp77/xmake-sv-devel)安装一次 addon。
 
 ```bash
-xmake f --backend=svdpi -y             # 默认后端；仅构建库，无需 addon/VCS/测试目标
+xmake f --backend=svdpi -y             # 默认后端；需要 sv-devel addon，不需要模拟器
 xmake                                  # libsimlog.so，由 include/ + src/ 构建
-xmake f --backend=svdpi --with-sv=y -y # + SV 包（只需 sv-devel addon，无需模拟器）
-xmake f --backend=svdpi --with-sv=y --examples=y -y # + SVDPI 示例（需要 VCS）
+xmake install                          # 同时安装 sv/simlog_pkg.sv 与 sv-devel 元数据
+xmake f --backend=svdpi --examples=y -y # + SVDPI 示例（需要 VCS）
 xmake run example                      # 由 addon 用 VCS 构建 examples/svdpi/tb.sv + sv/simlog_pkg.sv 并运行
-xmake f --backend=svdpi --with-sv=y --tests=y -y # + SVDPI 套件（需要 VCS）
+xmake f --backend=svdpi --tests=y -y   # + SVDPI 套件（需要 VCS）
 xmake test                             # 在 VCS 中校验 category 2-4，每个场景独立进程
 xmake f --backend=systemc --examples=y -y # 切换到 SystemC 后端 + 示例
 xmake                                  # 同样是 libsimlog.so——这次编译进去的是 SystemC 后端
@@ -167,9 +167,9 @@ xmake f --backend=svdpi -y             # 切回
 
 ```bash
 just test-sc       # xmake f --backend=systemc --tests=y && xmake test
-just test-sv       # xmake f --backend=svdpi --with-sv=y --tests=y && xmake test
+just test-sv       # xmake f --backend=svdpi --tests=y && xmake test
 just example-sc    # xmake f --backend=systemc --examples=y && xmake run example
-just example-sv    # xmake f --backend=svdpi --with-sv=y --examples=y && xmake run example
+just example-sv    # xmake f --backend=svdpi --examples=y && xmake run example
 just sc-all        # test-sc + example-sc
 just sv-all        # test-sv + example-sv
 just               # 默认：两个后端全跑（sc-all + sv-all）
@@ -206,11 +206,11 @@ target("tb")
 
 ### 在 SystemVerilog 项目中使用（sv-devel addon）
 
-以 `--with-sv=y` 构建/安装时，该包在 `lib/libsimlog.so` 之外同样包含 `sv/simlog_pkg.sv` 与 sv-devel 元数据，安装本身不需要任何模拟器。安装好
+SVDPI 包在 `lib/libsimlog.so` 之外包含 `sv/simlog_pkg.sv` 与 sv-devel 元数据，安装本身不需要任何模拟器。安装好
 [`sv-devel` addon](https://github.com/kpskp77/xmake-sv-devel) 后，在 SV 目标上
 `add_packages("simlog")` 会将该包编进仿真构建，并把共享库作为 DPI 库加载——无需手工指定
-`-sv_lib`、头文件路径或编译命令。这里使用默认的 SVDPI 后端（不要选择 `--backend=systemc`），
-且 DPI 库需要 VCS 仿真器：
+`-sv_lib`、头文件路径或编译命令。配置/安装 SVDPI 后端本身同样需要该 addon。这里使用默认的
+SVDPI 后端（不要选择 `--backend=systemc`），且 DPI 库需要 VCS 仿真器：
 
 ```lua
 add_repositories("eda https://github.com/kpskp77/xmake-repo.git")
@@ -266,8 +266,8 @@ endmodule
 xmake f --backend=systemc --tests=y -y && xmake test    # category 1：15 个场景
 xmake test -v                                 # 同时显示通过用例的输出
 xmake run tests stamp                         # 直接运行单个场景
-xmake f --backend=svdpi --with-sv=y --tests=y -y && xmake test   # 在 VCS 中运行 category 2-4
-xmake f --backend=svdpi --with-sv=y --examples=y -y && xmake run example  # 只运行 SVDPI 示例，不做断言
+xmake f --backend=svdpi --tests=y -y && xmake test   # 在 VCS 中运行 category 2-4
+xmake f --backend=svdpi --examples=y -y && xmake run example  # 只运行 SVDPI 示例，不做断言
 just test-sc                                      # 等价于 SystemC 测试那行
 just test-sv                                      # 等价于 SVDPI 测试那行
 ```

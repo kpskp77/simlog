@@ -10,9 +10,6 @@ if get_config("backend") == "systemc" then
     add_files("systemc/tb.cpp")
   end)
 elseif get_config("backend") == "svdpi" then
-  if not get_config("with-sv") then
-    error("simlog: SVDPI example requires --with-sv=y (the simlog_sv target)")
-  end
   -- The SVDPI example is a VCS bench (DPI library plus VCS-only timescale flag).
   -- Selecting VCS is a development/example detail, never part of package install.
   set_simulator("vcs")
